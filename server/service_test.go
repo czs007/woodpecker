@@ -707,11 +707,69 @@ func TestServer_CompactSegmentWithExpected_Success(t *testing.T) {
 	defer s.cancel()
 
 	resp, err := s.CompactSegmentWithExpected(context.Background(), &proto.CompactSegmentWithExpectedRequest{
-		BucketName: "b", RootPath: "r", LogId: 1, SegmentId: 0, ExpectedLastEntryId: 10,
+		BucketName: "b", RootPath: "r", LogId: 1, SegmentId: 0, ExpectedLastEntryId: pointerOf(int64(10)),
 	})
 	assert.NoError(t, err)
 	assert.Equal(t, int32(0), resp.Status.Code)
 	assert.Equal(t, expectedMeta, resp.Metadata)
+}
+
+func pointerOf[T any](v T) *T { return &v }
+
+// TestServer_CompactSegmentWithExpected_RejectsAbsentBoundary pins the mixed-version
+// contract on the new RPC: a caller that does not carry the quorum-confirmed boundary must
+// be refused, not silently served with target 0. The request is built the way the wire
+// builds it for such a caller — the legacy CompactSegmentRequest bytes (fields 1..4 only)
+// decoded as the new message — so field 5 is genuinely absent rather than zeroed by hand.
+func TestServer_CompactSegmentWithExpected_RejectsAbsentBoundary(t *testing.T) {
+	legacyBytes, err := (&proto.CompactSegmentRequest{
+		BucketName: "b", RootPath: "r", LogId: 1, SegmentId: 0,
+	}).MarshalVT()
+	require.NoError(t, err)
+
+	request := &proto.CompactSegmentWithExpectedRequest{}
+	require.NoError(t, request.UnmarshalVT(legacyBytes))
+	require.Nil(t, request.ExpectedLastEntryId, "absent field 5 must decode to nil, not 0")
+	assert.Equal(t, "b", request.BucketName)
+
+	compactCalled := false
+	fake := &fakeLogStore{
+		compactFn: func(ctx context.Context, bn, rp string, logId, segId, expectedLastEntryId int64) (*proto.SegmentMetadata, error) {
+			compactCalled = true
+			return &proto.SegmentMetadata{}, nil
+		},
+	}
+	s := createTestServerWithFakeLogStore(fake)
+	defer s.cancel()
+
+	resp, err := s.CompactSegmentWithExpected(context.Background(), request)
+	assert.NoError(t, err)
+	assert.Equal(t, werr.ErrInvalidMessage.Code(), resp.Status.Code)
+	assert.Contains(t, resp.Status.Reason, "expected_last_entry_id")
+	assert.Nil(t, resp.Metadata)
+	assert.False(t, compactCalled, "no compaction may run without a boundary")
+}
+
+// TestServer_CompactSegmentWithExpected_ZeroBoundaryIsATarget is the other half of the
+// presence contract: 0 is a legal boundary (a segment holding only entry 0) and must be
+// forwarded as 0, so the absent-field guard cannot be implemented as "reject zero".
+func TestServer_CompactSegmentWithExpected_ZeroBoundaryIsATarget(t *testing.T) {
+	forwarded := int64(-99)
+	fake := &fakeLogStore{
+		compactFn: func(ctx context.Context, bn, rp string, logId, segId, expectedLastEntryId int64) (*proto.SegmentMetadata, error) {
+			forwarded = expectedLastEntryId
+			return &proto.SegmentMetadata{}, nil
+		},
+	}
+	s := createTestServerWithFakeLogStore(fake)
+	defer s.cancel()
+
+	resp, err := s.CompactSegmentWithExpected(context.Background(), &proto.CompactSegmentWithExpectedRequest{
+		BucketName: "b", RootPath: "r", LogId: 1, SegmentId: 0, ExpectedLastEntryId: pointerOf(int64(0)),
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, int32(0), resp.Status.Code)
+	assert.Equal(t, int64(0), forwarded)
 }
 
 func TestServer_CompactSegmentWithExpected_Error(t *testing.T) {
@@ -724,7 +782,7 @@ func TestServer_CompactSegmentWithExpected_Error(t *testing.T) {
 	defer s.cancel()
 
 	resp, err := s.CompactSegmentWithExpected(context.Background(), &proto.CompactSegmentWithExpectedRequest{
-		BucketName: "b", RootPath: "r", LogId: 1, ExpectedLastEntryId: 10,
+		BucketName: "b", RootPath: "r", LogId: 1, ExpectedLastEntryId: pointerOf(int64(10)),
 	})
 	assert.NoError(t, err)
 	assert.NotEqual(t, int32(0), resp.Status.Code)

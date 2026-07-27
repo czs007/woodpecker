@@ -331,7 +331,9 @@ func (l *logStoreClientRemote) GetBlockCount(ctx context.Context, bucketName str
 
 func (l *logStoreClientRemote) SegmentCompact(ctx context.Context, bucketName string, rootPath string, logId int64, segmentId int64, expectedLastEntryId int64) (metadata *proto.SegmentMetadata, err error) {
 	defer func() { l.maybeDropCachedConn(err) }()
-	resp, err := l.innerClient.CompactSegmentWithExpected(ctx, &proto.CompactSegmentWithExpectedRequest{BucketName: bucketName, RootPath: rootPath, LogId: logId, SegmentId: segmentId, ExpectedLastEntryId: expectedLastEntryId})
+	// expected_last_entry_id is presence-tracked: always send it explicitly, so the server
+	// can tell a real target of 0 apart from a caller that omitted the boundary.
+	resp, err := l.innerClient.CompactSegmentWithExpected(ctx, &proto.CompactSegmentWithExpectedRequest{BucketName: bucketName, RootPath: rootPath, LogId: logId, SegmentId: segmentId, ExpectedLastEntryId: &expectedLastEntryId})
 	if err != nil {
 		return nil, err
 	}

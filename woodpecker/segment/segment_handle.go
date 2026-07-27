@@ -1509,6 +1509,10 @@ func (s *segmentHandleImpl) compactSegmentQuorum(ctx context.Context, quorumInfo
 
 		// Try compaction on this node. The node refuses (returns ErrSegmentCompactionDataBehind)
 		// if its local data is behind expectedLastEntryId, so we fall through to the next node.
+		// A bare success is therefore only accepted from a node that provably honoured the
+		// boundary: the RPC carrying it is versioned (an older node answers Unimplemented
+		// instead of compacting on its own local view) and presence-tracked (a node that
+		// receives it absent refuses instead of retargeting compaction at entry 0).
 		compactSegMetaInfo, compactErr := cli.SegmentCompact(ctx, s.bucketName, s.rootPath, s.logId, s.segmentId, expectedLastEntryId)
 		if compactErr != nil {
 			logger.Ctx(ctx).Warn("Segment compaction failed on node, trying next",

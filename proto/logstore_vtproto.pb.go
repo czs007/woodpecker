@@ -826,7 +826,10 @@ func (m *CompactSegmentWithExpectedRequest) CloneVT() *CompactSegmentWithExpecte
 	r.RootPath = m.RootPath
 	r.LogId = m.LogId
 	r.SegmentId = m.SegmentId
-	r.ExpectedLastEntryId = m.ExpectedLastEntryId
+	if rhs := m.ExpectedLastEntryId; rhs != nil {
+		tmpVal := *rhs
+		r.ExpectedLastEntryId = &tmpVal
+	}
 	if len(m.unknownFields) > 0 {
 		r.unknownFields = make([]byte, len(m.unknownFields))
 		copy(r.unknownFields, m.unknownFields)
@@ -1943,7 +1946,7 @@ func (this *CompactSegmentWithExpectedRequest) EqualVT(that *CompactSegmentWithE
 	if this.SegmentId != that.SegmentId {
 		return false
 	}
-	if this.ExpectedLastEntryId != that.ExpectedLastEntryId {
+	if p, q := this.ExpectedLastEntryId, that.ExpectedLastEntryId; (p == nil && q != nil) || (p != nil && (q == nil || *p != *q)) {
 		return false
 	}
 	return string(this.unknownFields) == string(that.unknownFields)
@@ -4163,8 +4166,8 @@ func (m *CompactSegmentWithExpectedRequest) MarshalToSizedBufferVT(dAtA []byte) 
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
-	if m.ExpectedLastEntryId != 0 {
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.ExpectedLastEntryId))
+	if m.ExpectedLastEntryId != nil {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(*m.ExpectedLastEntryId))
 		i--
 		dAtA[i] = 0x28
 	}
@@ -5073,8 +5076,8 @@ func (m *CompactSegmentWithExpectedRequest) SizeVT() (n int) {
 	if m.SegmentId != 0 {
 		n += 1 + protohelpers.SizeOfVarint(uint64(m.SegmentId))
 	}
-	if m.ExpectedLastEntryId != 0 {
-		n += 1 + protohelpers.SizeOfVarint(uint64(m.ExpectedLastEntryId))
+	if m.ExpectedLastEntryId != nil {
+		n += 1 + protohelpers.SizeOfVarint(uint64(*m.ExpectedLastEntryId))
 	}
 	n += len(m.unknownFields)
 	return n
@@ -10985,7 +10988,7 @@ func (m *CompactSegmentWithExpectedRequest) UnmarshalVT(dAtA []byte) error {
 			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field ExpectedLastEntryId", wireType)
 			}
-			m.ExpectedLastEntryId = 0
+			var v int64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -10995,11 +10998,12 @@ func (m *CompactSegmentWithExpectedRequest) UnmarshalVT(dAtA []byte) error {
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				m.ExpectedLastEntryId |= int64(b&0x7F) << shift
+				v |= int64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
+			m.ExpectedLastEntryId = &v
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
@@ -17117,7 +17121,7 @@ func (m *CompactSegmentWithExpectedRequest) UnmarshalVTUnsafe(dAtA []byte) error
 			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field ExpectedLastEntryId", wireType)
 			}
-			m.ExpectedLastEntryId = 0
+			var v int64
 			for shift := uint(0); ; shift += 7 {
 				if shift >= 64 {
 					return protohelpers.ErrIntOverflow
@@ -17127,11 +17131,12 @@ func (m *CompactSegmentWithExpectedRequest) UnmarshalVTUnsafe(dAtA []byte) error
 				}
 				b := dAtA[iNdEx]
 				iNdEx++
-				m.ExpectedLastEntryId |= int64(b&0x7F) << shift
+				v |= int64(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
 			}
+			m.ExpectedLastEntryId = &v
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])

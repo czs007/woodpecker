@@ -347,5 +347,10 @@ message CompactSegmentWithExpectedRequest {
   // The exact quorum-confirmed last entry id (LAC) the compacted segment must publish.
   // A node whose local data cannot cover this value must refuse to compact instead of
   // sealing a short segment. -1 is valid only for a genuinely empty segment.
-  int64 expected_last_entry_id = 5;
+  //
+  // Presence-tracked on purpose: 0 is a legal target (a segment holding only entry 0),
+  // so a plain scalar would make "absent" indistinguishable from "compact through entry
+  // 0" and let a caller that does not set the field truncate the segment to its first
+  // entry. Servers MUST reject a request with this field absent.
+  optional int64 expected_last_entry_id = 5;
 }

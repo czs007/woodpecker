@@ -606,8 +606,19 @@ func (s *Server) CompactSegment(context.Context, *proto.CompactSegmentRequest) (
 	}, nil
 }
 
+// CompactSegmentWithExpected compacts through the caller-confirmed boundary. The boundary
+// is presence-tracked and mandatory: an absent field would decode to 0 and silently retarget
+// compaction at entry 0 (publishing a compacted footer that drops every later confirmed
+// entry), so a request without it is refused before any compaction work starts.
 func (s *Server) CompactSegmentWithExpected(ctx context.Context, request *proto.CompactSegmentWithExpectedRequest) (*proto.CompactSegmentResponse, error) {
-	meta, err := s.logStore.CompactSegment(ctx, request.BucketName, request.RootPath, request.LogId, request.SegmentId, request.ExpectedLastEntryId)
+	if request.ExpectedLastEntryId == nil {
+		return &proto.CompactSegmentResponse{
+			Status: werr.Status(werr.ErrInvalidMessage.WithCauseErrMsg(
+				"CompactSegmentWithExpected requires expected_last_entry_id; upgrade the client to send the quorum-confirmed compaction boundary",
+			)),
+		}, nil
+	}
+	meta, err := s.logStore.CompactSegment(ctx, request.BucketName, request.RootPath, request.LogId, request.SegmentId, request.GetExpectedLastEntryId())
 	if err != nil {
 		return &proto.CompactSegmentResponse{Status: werr.Status(err)}, nil
 	}

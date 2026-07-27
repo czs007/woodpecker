@@ -25,6 +25,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -523,13 +524,40 @@ func TestRemoteClient_SegmentCompact_Success(t *testing.T) {
 	expectedMeta := &proto.SegmentMetadata{SegNo: 0, State: proto.SegmentState_Sealed}
 	mockClient.On("CompactSegmentWithExpected", ctx, mock.MatchedBy(func(request *proto.CompactSegmentWithExpectedRequest) bool {
 		return request.BucketName == "bucket" && request.RootPath == "root" &&
-			request.LogId == 1 && request.SegmentId == 0 && request.ExpectedLastEntryId == 99
+			request.LogId == 1 && request.SegmentId == 0 &&
+			request.ExpectedLastEntryId != nil && *request.ExpectedLastEntryId == 99
 	})).
 		Return(&proto.CompactSegmentResponse{Metadata: expectedMeta}, nil)
 
 	meta, err := client.SegmentCompact(ctx, "bucket", "root", 1, 0, 99)
 	assert.NoError(t, err)
 	assert.Equal(t, expectedMeta, meta)
+}
+
+// TestRemoteClient_SegmentCompact_SendsZeroBoundaryExplicitly pins that the presence-tracked
+// boundary is always populated on the wire: a target of 0 must survive a marshal/unmarshal
+// round trip as present-0, because a server that sees it absent refuses to compact.
+func TestRemoteClient_SegmentCompact_SendsZeroBoundaryExplicitly(t *testing.T) {
+	client, mockClient := newRemoteClientWithMock(t)
+	ctx := context.Background()
+
+	var sent *proto.CompactSegmentWithExpectedRequest
+	mockClient.On("CompactSegmentWithExpected", ctx, mock.MatchedBy(func(request *proto.CompactSegmentWithExpectedRequest) bool {
+		sent = request
+		return true
+	})).Return(&proto.CompactSegmentResponse{Metadata: &proto.SegmentMetadata{}}, nil)
+
+	_, err := client.SegmentCompact(ctx, "bucket", "root", 1, 0, 0)
+	require.NoError(t, err)
+	require.NotNil(t, sent)
+	require.NotNil(t, sent.ExpectedLastEntryId, "a 0 target must be sent, not omitted")
+
+	encoded, err := sent.MarshalVT()
+	require.NoError(t, err)
+	decoded := &proto.CompactSegmentWithExpectedRequest{}
+	require.NoError(t, decoded.UnmarshalVT(encoded))
+	require.NotNil(t, decoded.ExpectedLastEntryId)
+	assert.Equal(t, int64(0), *decoded.ExpectedLastEntryId)
 }
 
 func TestRemoteClient_SegmentCompact_OldServerUnimplementedDoesNotFallback(t *testing.T) {
